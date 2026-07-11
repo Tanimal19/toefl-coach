@@ -1,0 +1,138 @@
+{
+  "timestamp": "20260711-131454",
+  "task": "full",
+  "repeat": {
+    "scenario": "A staff member gives a tour of the campus library.",
+    "items": [
+      {
+        "sentence": "Welcome to the campus library.",
+        "text": "Welcome to the Campus Library.",
+        "wpm": 117,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.84,
+        "duration": 2.6,
+        "accuracy": 1.0
+      },
+      {
+        "sentence": "Study desks are arranged in quiet rows.",
+        "text": "Study Desk are Engage Inquire Roads",
+        "wpm": 96,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.65,
+        "duration": 3.7,
+        "accuracy": 0.31
+      },
+      {
+        "sentence": "Quiet zones are marked with green walls.",
+        "text": "Piles on are marked with green zone.",
+        "wpm": 125,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.79,
+        "duration": 3.4,
+        "accuracy": 0.57
+      },
+      {
+        "sentence": "Study areas feature bean bags for informal gatherings.",
+        "text": "You",
+        "wpm": 43,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.04,
+        "duration": 1.4,
+        "accuracy": 0.0
+      },
+      {
+        "sentence": "Study carrels each hold three chairs and a personal lamp.",
+        "text": "Study care, call teachers and category chair, huh?",
+        "wpm": 88,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.55,
+        "duration": 5.4,
+        "accuracy": 0.22
+      },
+      {
+        "sentence": "Digital resources include e-books, databases, and video tutorials accessible via computers.",
+        "text": "Digital area included, see these computer, digital newspaper, whatever, whatever.",
+        "wpm": 72,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.78,
+        "duration": 8.3,
+        "accuracy": 0.1
+      },
+      {
+        "sentence": "If you need assistance, please approach the librarians at the information desk.",
+        "text": "If you need assistance, please reach the librarian at the information desk.",
+        "wpm": 153,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.89,
+        "duration": 4.7,
+        "accuracy": 0.83
+      },
+      {
+        "sentence": "Enjoy your study time and explore our collection.",
+        "text": "Enjoy your study time and explore our collections.",
+        "wpm": 148,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.95,
+        "duration": 3.2,
+        "accuracy": 0.88
+      }
+    ],
+    "avg_accuracy": 0.49,
+    "score": 1
+  },
+  "interview": {
+    "intro": "Thank you for agreeing to participate. I'd like to ask you some questions about your experience applying for a scholarship.",
+    "answers": [
+      {
+        "question": "How many times have you applied for scholarships in the past five years?",
+        "text": "I have been applying for scholarship for my PhD that's year because I'm trying to apply for my PhD and computer science. I really think that scholarship is a really useful thing that helped me financially because I'm not very rich guy. So I really need money to take started in the US because it costs a lot. So I think applying for scholarship is kind of hard because...",
+        "wpm": 141,
+        "long_pauses": 1,
+        "hesitations": 0,
+        "confidence": 0.8,
+        "duration": 29.3
+      },
+      {
+        "question": "Can you tell me about a specific scholarship you applied for and why you were interested in it?",
+        "text": "I'm applying the scholarship for my PhD in computer science, so I'm interested in the scholarship because I need money for my study in the US, so studying in the US is quite expensive and I need money and the scholarship is pretty good.",
+        "wpm": 106,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.89,
+        "duration": 24.8
+      },
+      {
+        "question": "Many people think that scholarships are only for students from wealthy families. Do you agree or disagree?",
+        "text": "Yes, I think kind of because to apply for a scholarship we need to have some information about scholarship and how to apply it and most of the time people who came from which your family they have more information and more resources to do that while scholarship is originally set up for those from poor family they need financial support but usually the children from poor family they don't have information and it's very hard for them to gather in the application data or and the resource that need to apply for a scholarship so yes I think scholarship is kind of",
+        "wpm": 139,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.85,
+        "duration": 44.6
+      },
+      {
+        "question": "Do you think universities should prioritize providing scholarships to underprivileged students, even if it means higher costs for the institution?",
+        "text": "Yes, I mean, we should, like, because we want to make those who have the student that has potential, but there are two poor and they don't have money to pursue their study we want to support them, so I think that is the original spirit of scholarship. And I think education institution should set up this kind of scholarship and need the higher standard to filter out those who have really potential and really need the support.",
+        "wpm": 130,
+        "long_pauses": 0,
+        "hesitations": 0,
+        "confidence": 0.87,
+        "duration": 36.0
+      }
+    ],
+    "fluency": 3,
+    "intelligibility": 3,
+    "language_use": 2,
+    "organization": 3,
+    "overall": 3,
+    "feedback": "1. In Q2 you repeated 'very good' four times; vary it with 'valuable', 'rewarding', or 'worthwhile'. 2. Your Q4 opinion lacked a reason; after 'I agree' add 'because...' with one concrete example. 3. You said 'peoples' twice; 'people' is already plural. 4. Good use of 'however' in Q3; also try 'on the other hand' or 'in contrast'. 5. Reduce fillers: 6 'um's in under 3 minutes; pause silently instead."
+  }
+}

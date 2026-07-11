@@ -1,0 +1,47 @@
+# TOEFL Speaking Coach
+
+CLI 口說練習，模擬新制 TOEFL Speaking 兩種題型（見 `toefl-writing-speaking-spec.pdf`）：
+
+- **Listen and Repeat**：LLM 生成情境句組（由短到長）→ TTS 逐句唸（不顯示文字）→ 複誦錄音 → whisper 轉錄後按詞級相似度算 repeat accuracy + 流暢度指標，本地評分。
+- **Take an Interview**：LLM 生成訪談情境 + 4 題（先事實經驗、後意見論證）→ TTS 逐題問答 → LLM 按官方四面向（Fluency / Intelligibility / Language Use / Organization）評 0–4 分。
+
+## 安裝
+
+```sh
+uv sync
+```
+
+首次執行會下載模型（Kokoro TTS ~330MB、whisper base ~150MB）。
+
+## 使用
+
+先自行用 llama-swap / llama.cpp 啟動 OpenAI-compatible endpoint（預設 `http://localhost:8080/v1`），然後：
+
+```sh
+uv run main.py                             # 互動 TUI：選模式、練完可再來一次
+uv run main.py --copy                      # TUI，但 prompt 複製到剪貼簿貼給 ChatGPT/Claude
+uv run main.py --llm-url http://localhost:9292/v1 --model qwen3-8b
+
+# 非互動（腳本用）
+uv run main.py practice --task repeat --topic "the campus library"
+uv run main.py history
+```
+
+警告和錯誤細節不會出現在畫面上，統一寫到 `debug.log`。
+
+結果存在 `sessions/<timestamp>.json` + `.wav`。
+
+## 限制
+
+- Intelligibility 用 whisper 的 ASR confidence 當發音清晰度 proxy，不是真正的發音評分（需要 pronunciation model）。
+- Repeat accuracy 的 0–4 分段是簡單門檻值，非官方校準。
+- LLM 由使用者自行啟動，程式不負責起模型（endpoint 沒起來會自動退回剪貼簿模式）。
+
+# TOEFL Test Content
+
+| Test Section | Task type                                                                                                     | Number of items | Approx. Base Time |
+| ------------ | ------------------------------------------------------------------------------------------------------------- | --------------- | ----------------- |
+| Reading      | Complete the Words, Read in Daily Life, Read an Academic Passage                                              | 50              | 30                |
+| Listening    | Listen and Choose a Response, Listen to a Conversation, Listen to an Announcement, Listen to an Academic Talk | 47              | 29                |
+| Writing      | Build a Sentence, Write an Email, Write for an Academic Discussion                                            | 12              | 23                |
+| Speaking     | Listen and Repeat, Take an Interview                                                                          | 11              | 8                 |

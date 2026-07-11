@@ -1,0 +1,21 @@
+Traceback (most recent call last):
+  File "/Users/bobch/Desktop/toefl-coach/main.py", line 311, in <module>
+    main()
+  File "/Users/bobch/Desktop/toefl-coach/main.py", line 305, in main
+    tui(args)
+  File "/Users/bobch/Desktop/toefl-coach/main.py", line 254, in tui
+    choice = Prompt.ask("\nSelect", choices=list(MENU), default="1")
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/bobch/Desktop/toefl-coach/.venv/lib/python3.11/site-packages/rich/prompt.py", line 149, in ask
+    return _prompt(default=default, stream=stream)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/bobch/Desktop/toefl-coach/.venv/lib/python3.11/site-packages/rich/prompt.py", line 292, in __call__
+    value = self.get_input(self.console, prompt, self.password, stream=stream)
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/bobch/Desktop/toefl-coach/.venv/lib/python3.11/site-packages/rich/prompt.py", line 211, in get_input
+    return console.input(prompt, password=password, stream=stream)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/Users/bobch/Desktop/toefl-coach/.venv/lib/python3.11/site-packages/rich/console.py", line 2189, in input
+    result = input()
+             ^^^^^^^
+EOFError: EOF when reading a line
