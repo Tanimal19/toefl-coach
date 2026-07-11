@@ -13,7 +13,6 @@ from pathlib import Path
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.prompt import Prompt
 from rich.table import Table
 
 import llm
@@ -195,15 +194,9 @@ def practice(args):
     console.print(f"\n[dim]💾 Saved to sessions/{ts}.json[/dim]")
 
 
-def history(args):
+def history_rows():
     files = sorted(SESSIONS.glob("*.json")) if SESSIONS.exists() else []
-    if not files:
-        console.print("[dim]No sessions yet.[/dim]")
-        return
-    table = Table(title="Practice History")
-    table.add_column("When")
-    table.add_column("Listen and Repeat")
-    table.add_column("Take an Interview")
+    rows = []
     for f in files:
         s = json.loads(f.read_text())
         rep = (
@@ -218,44 +211,88 @@ def history(args):
             if iv
             else "—"
         )
-        table.add_row(s["timestamp"], rep, ivs)
+        rows.append((s["timestamp"], rep, ivs))
+    return rows
+
+
+def history(args):
+    rows = history_rows()
+    if not rows:
+        console.print("[dim]No sessions yet.[/dim]")
+        return
+    table = Table(title="Practice History")
+    table.add_column("When")
+    table.add_column("Listen and Repeat")
+    table.add_column("Take an Interview")
+    for row in rows:
+        table.add_row(*row)
     console.print(table)
 
 
-MENU = {
-    "1": ("Full test  (Listen and Repeat + Interview)", "full"),
-    "2": ("Listen and Repeat only", "repeat"),
-    "3": ("Take an Interview only", "interview"),
-    "4": ("History", None),
-    "q": ("Quit", None),
-}
+from textual.app import App
+from textual.binding import Binding
+from textual.screen import Screen
+from textual.widgets import DataTable, Footer, Header, Input, Label, ListItem, ListView
 
 
-def tui(args):
-    while True:
-        console.clear()
-        console.print(
-            Panel(
-                "[bold cyan]TOEFL Speaking Coach[/bold cyan]\n"
-                "[dim]Listen and Repeat · Take an Interview[/dim]",
-                border_style="cyan",
-            )
-        )
-        for key, (label, _) in MENU.items():
-            console.print(f"  [bold cyan]{key}[/bold cyan]  {label}")
-        choice = Prompt.ask("\nSelect", choices=list(MENU), default="1")
+class HistoryScreen(Screen):
+    BINDINGS = [Binding("escape", "app.pop_screen", "Back")]
 
-        if choice == "q":
-            return
-        if choice == "4":
-            history(args)
+    def compose(self):
+        yield Header()
+        yield DataTable(cursor_type="row")
+        yield Footer()
+
+    def on_mount(self):
+        table = self.query_one(DataTable)
+        table.add_columns("When", "Listen and Repeat", "Take an Interview")
+        rows = history_rows()
+        if rows:
+            table.add_rows(rows)
         else:
-            args.task = MENU[choice][1]
-            args.topic = Prompt.ask(
-                "Topic [dim](Enter for random)[/dim]", default=""
-            ) or None
+            self.mount(Label("No sessions yet.", id="empty"))
+
+
+class CoachApp(App):
+    TITLE = "TOEFL Coach"
+    CSS = """
+    #topic { margin: 1 2 0 2; }
+    ListView { margin: 1 2; background: transparent; }
+    ListItem { padding: 0 1; }
+    #empty { margin: 1 2; color: $text-muted; }
+    """
+    BINDINGS = [Binding("q", "quit", "Quit")]
+
+    def __init__(self, args):
+        super().__init__()
+        self.args = args
+
+    def compose(self):
+        yield Header()
+        yield Input(placeholder="Topic (leave blank for random)", id="topic")
+        yield ListView(
+            ListItem(Label("Full speaking test  (Listen and Repeat + Interview)"), id="full"),
+            ListItem(Label("Listen and Repeat only"), id="repeat"),
+            ListItem(Label("Take an Interview only"), id="interview"),
+            ListItem(Label("History"), id="history"),
+        )
+        yield Footer()
+
+    def on_mount(self):
+        self.query_one(ListView).focus()
+
+    def on_list_view_selected(self, event: ListView.Selected):
+        if event.item.id == "history":
+            self.push_screen(HistoryScreen())
+            return
+        self.args.task = event.item.id
+        self.args.topic = self.query_one("#topic", Input).value.strip() or None
+        # ponytail: speaking flow is blocking audio I/O on the raw terminal,
+        # so it runs suspended; port it to Textual widgets if async ever matters
+        with self.suspend():
+            console.clear()
             try:
-                practice(args)
+                practice(self.args)
             except KeyboardInterrupt:
                 console.print("\n[dim]Practice interrupted.[/dim]")
             except Exception:
@@ -264,7 +301,7 @@ def tui(args):
                     "[red]Something went wrong.[/red] "
                     f"[dim]Details in {DEBUG_LOG.name}.[/dim]"
                 )
-        Prompt.ask("\n[dim]Press Enter to return to the menu[/dim]", default="")
+            input("\nPress Enter to return to the menu...")
 
 
 def main():
@@ -294,11 +331,7 @@ def main():
     args = p.parse_args()
     quiet()
     if args.cmd is None:
-        try:
-            tui(args)
-        except (EOFError, KeyboardInterrupt):
-            pass
-        console.print("[dim]Bye![/dim]")
+        CoachApp(args).run()
     else:
         args.func(args)
 
