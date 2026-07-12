@@ -9,5 +9,6 @@ wheels/
 # Virtual environments
 .venv
 
-# Sound files
-*.wav
+# config files
+config.json
+*.log
