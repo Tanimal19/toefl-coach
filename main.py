@@ -5,22 +5,31 @@ import argparse
 import json
 import os
 import sys
-import time
 import traceback
 import warnings
-from datetime import datetime
+
+from rich.table import Table
+from textual.app import App
+from textual.binding import Binding
+from textual.screen import Screen
+from textual.widgets import (
+    DataTable,
+    Footer,
+    Header,
+    Input,
+    Label,
+    ListItem,
+    ListView,
+)
+
 from pathlib import Path
 
-from rich.console import Console
-from rich.panel import Panel
-from rich.table import Table
+from common import DEBUG_LOG, SESSIONS, console
+from speaking import practice
+from writing import WritingScreen, score_writing, writing_tasks
 
-import llm
-
-SESSIONS = Path(__file__).parent / "sessions"
-DEBUG_LOG = Path(__file__).parent / "debug.log"
-
-console = Console(highlight=False)
+CONFIG = Path(__file__).parent / "config.json"
+DEFAULTS = {"llm_url": "http://localhost:8080/v1", "model": "default"}
 
 
 def quiet():
@@ -35,163 +44,6 @@ def quiet():
     log = open(DEBUG_LOG, "a")
     os.dup2(log.fileno(), 2)
     sys.stderr = log
-
-
-def run_repeat(args):
-    import speech
-
-    # LLM calls stay outside console.status: clipboard fallback needs stdin
-    console.print("[dim]Generating Listen and Repeat task...[/dim]")
-    task = llm.parse_json(
-        llm.ask(llm.repeat_prompt(args.topic), args.llm_url, args.model, args.copy)
-    )
-    with console.status("Loading speech models..."):
-        speech._get_stt()  # preload so transcription later doesn't stall the flow
-        speech._get_tts()
-
-    console.print(
-        Panel(
-            f"[bold]{task['scenario']}[/bold]\n\n"
-            "You will hear sentences one by one.\n"
-            "After the beep, repeat exactly what you heard.",
-            title="🎧 Part 1 — Listen and Repeat",
-            border_style="cyan",
-        )
-    )
-    time.sleep(2)
-
-    n = len(task["sentences"])
-    audios = []
-    for i, sentence in enumerate(task["sentences"], 1):
-        console.print(f"[cyan]Sentence {i}/{n}[/cyan] [dim]listen...[/dim]")
-        speech.speak(sentence)  # text intentionally not shown
-        speech.beep()
-        # ponytail: recording window scaled to sentence length
-        audios.append(speech.record(max(6, 0.5 * len(sentence.split()) + 3)))
-
-    with console.status("Scoring Part 1..."):
-        items, accs = [], []
-        for sentence, audio in zip(task["sentences"], audios):
-            r = speech.transcribe(audio)
-            acc = speech.repeat_accuracy(sentence, r["text"])
-            accs.append(acc)
-            items.append({"sentence": sentence, **r, "accuracy": round(acc, 2)})
-
-    avg = sum(accs) / len(accs)
-    # ponytail: naive accuracy->band mapping, calibrate against real scores if it matters
-    score = (
-        4
-        if avg >= 0.9
-        else 3 if avg >= 0.75 else 2 if avg >= 0.55 else 1 if avg >= 0.3 else 0
-    )
-
-    table = Table(title=f"Listen and Repeat — {score}/4 (avg accuracy {avg:.0%})")
-    table.add_column("#", justify="right")
-    table.add_column("Acc", justify="right")
-    table.add_column("Target / You said")
-    for i, it in enumerate(items, 1):
-        style = "green" if it["accuracy"] >= 0.75 else "yellow" if it["accuracy"] >= 0.4 else "red"
-        table.add_row(
-            str(i),
-            f"[{style}]{it['accuracy']:.0%}[/{style}]",
-            f"{it['sentence']}\n[dim]{it['text'] or '(nothing)'}[/dim]",
-        )
-    console.print(table)
-    conf = sum(it["confidence"] for it in items) / len(items)
-    console.print(f"[dim]Clarity proxy (ASR confidence): {conf:.2f}[/dim]")
-
-    return {
-        "scenario": task["scenario"],
-        "items": items,
-        "avg_accuracy": round(avg, 2),
-        "score": score,
-    }
-
-
-def run_interview(args):
-    import speech
-
-    console.print("[dim]Generating Take an Interview task...[/dim]")
-    task = llm.parse_json(
-        llm.ask(llm.interview_prompt(args.topic), args.llm_url, args.model, args.copy)
-    )
-    with console.status("Loading speech models..."):
-        speech._get_stt()
-        speech._get_tts()
-
-    console.print(
-        Panel(
-            "The interviewer will ask questions by voice.\n"
-            "Answer after the beep.",
-            title="🎤 Part 2 — Take an Interview",
-            border_style="magenta",
-        )
-    )
-    speech.speak(task["intro"])
-    console.print(f"[bold]Interviewer:[/bold] {task['intro']}\n")
-
-    answers = []
-    for i, question in enumerate(task["questions"], 1):
-        console.print(f"[magenta]Question {i}/4[/magenta] [dim]listen...[/dim]")
-        speech.speak(question)  # question text shown only after answering
-        speech.beep()
-        answer_sec = 30 if i <= 2 else 45  # factual Qs shorter, opinion Qs longer
-        audio = speech.record(answer_sec)
-        with console.status("Transcribing..."):
-            r = speech.transcribe(audio)
-        console.print(f"  [bold]Q:[/bold] {question}")
-        console.print(f"  [bold]A:[/bold] [dim]{r['text'] or '(nothing detected)'}[/dim]\n")
-        answers.append({"question": question, **r})
-
-    console.print("[dim]Scoring Part 2...[/dim]")
-    spoken = [a for a in answers if a["duration"] > 0] or answers
-    qa_block = "\n\n".join(
-        f"Q{i}: {a['question']}\nAnswer transcript: {a['text'] or '(no answer)'}"
-        for i, a in enumerate(answers, 1)
-    )
-    score = llm.parse_json(
-        llm.ask(
-            llm.INTERVIEW_SCORE_PROMPT.format(
-                intro=task["intro"],
-                qa_block=qa_block,
-                wpm=round(sum(a["wpm"] for a in spoken) / len(spoken)),
-                long_pauses=sum(a["long_pauses"] for a in answers),
-                hesitations=sum(a["hesitations"] for a in answers),
-                ttr=speech.type_token_ratio([a["text"] for a in answers]),
-                confidence=round(sum(a["confidence"] for a in spoken) / len(spoken), 2),
-            ),
-            args.llm_url,
-            args.model,
-            args.copy,
-            temperature=0.2,  # scoring should be consistent, not creative
-        )
-    )
-
-    table = Table(title=f"Take an Interview — overall {score['overall']}/4")
-    table.add_column("Dimension")
-    table.add_column("Score", justify="center")
-    for dim in ("fluency", "intelligibility", "language_use", "organization"):
-        table.add_row(dim.replace("_", " "), f"{score[dim]}/4")
-    console.print(table)
-    console.print(Panel(score["feedback"], title="Feedback", border_style="green"))
-
-    return {"intro": task["intro"], "answers": answers, **score}
-
-
-def practice(args):
-    ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-    SESSIONS.mkdir(exist_ok=True)
-    session = {"timestamp": ts, "task": args.task}
-
-    if args.task in ("full", "repeat"):
-        session["repeat"] = run_repeat(args)
-    if args.task in ("full", "interview"):
-        session["interview"] = run_interview(args)
-
-    (SESSIONS / f"{ts}.json").write_text(
-        json.dumps(session, indent=2, ensure_ascii=False)
-    )
-    console.print(f"\n[dim]💾 Saved to sessions/{ts}.json[/dim]")
 
 
 def history_rows():
@@ -211,13 +63,15 @@ def history_rows():
             if iv
             else "—"
         )
-        w = s.get("writing")
-        ws = (
-            f"B {w['build']['correct']}/{w['build']['total']}  "
-            f"E {w['email']['score']}/5  D {w['discussion']['score']}/5"
-            if w
-            else "—"
-        )
+        w = s.get("writing") or {}
+        parts = []
+        if "build" in w:
+            parts.append(f"B {w['build']['correct']}/{w['build']['total']}")
+        if "email" in w:
+            parts.append(f"E {w['email']['score']}/5")
+        if "discussion" in w:
+            parts.append(f"D {w['discussion']['score']}/5")
+        ws = "  ".join(parts) or "—"
         rows.append((s["timestamp"], rep, ivs, ws))
     return rows
 
@@ -235,22 +89,6 @@ def history(args):
     for row in rows:
         table.add_row(*row)
     console.print(table)
-
-
-from textual.app import App
-from textual.binding import Binding
-from textual.screen import Screen
-from textual.widgets import (
-    DataTable,
-    Footer,
-    Header,
-    Input,
-    Label,
-    ListItem,
-    ListView,
-)
-
-from writing import WritingScreen, score_writing, writing_tasks
 
 
 class HistoryScreen(Screen):
@@ -271,6 +109,35 @@ class HistoryScreen(Screen):
             self.mount(Label("No sessions yet.", id="empty"))
 
 
+class SettingsScreen(Screen):
+    BINDINGS = [Binding("escape", "app.pop_screen", "Back")]
+
+    def __init__(self, args):
+        super().__init__()
+        self.args = args
+
+    def compose(self):
+        yield Header()
+        yield Label("LLM endpoint URL", classes="cfg-label")
+        yield Input(value=self.args.llm_url, id="llm-url")
+        yield Label("Model", classes="cfg-label")
+        yield Input(value=self.args.model, id="model")
+        yield Label("Enter saves and goes back.", classes="cfg-label")
+        yield Footer()
+
+    def on_input_submitted(self, event):
+        self.args.llm_url = (
+            self.query_one("#llm-url", Input).value.strip() or DEFAULTS["llm_url"]
+        )
+        self.args.model = (
+            self.query_one("#model", Input).value.strip() or DEFAULTS["model"]
+        )
+        CONFIG.write_text(
+            json.dumps({"llm_url": self.args.llm_url, "model": self.args.model})
+        )
+        self.app.pop_screen()
+
+
 class CoachApp(App):
     TITLE = "TOEFL Coach"
     CSS = """
@@ -278,6 +145,8 @@ class CoachApp(App):
     ListView { margin: 1 2; background: transparent; }
     ListItem { padding: 0 1; }
     #empty { margin: 1 2; color: $text-muted; }
+    .cfg-label { margin: 1 2 0 2; color: $text-muted; }
+    SettingsScreen Input { margin: 0 2; }
     #task-prompt { margin: 1 2 0 2; height: auto; }
     #timer { margin: 1 2 0 2; color: $text-muted; }
     #answer { margin: 1 2; height: 1fr; }
@@ -292,10 +161,14 @@ class CoachApp(App):
         yield Header()
         yield Input(placeholder="Topic (leave blank for random)", id="topic")
         yield ListView(
-            ListItem(Label("Full speaking test  (Listen and Repeat + Interview)"), id="full"),
-            ListItem(Label("Listen and Repeat only"), id="repeat"),
-            ListItem(Label("Take an Interview only"), id="interview"),
-            ListItem(Label("Writing test  (Build a Sentence + Email + Discussion)"), id="writing"),
+            ListItem(Label("Speaking test — full"), id="full"),
+            ListItem(Label("Speaking test — Listen and Repeat"), id="repeat"),
+            ListItem(Label("Speaking test — Take an Interview"), id="interview"),
+            ListItem(Label("Writing test — full"), id="writing"),
+            ListItem(Label("Writing test — Build a Sentence"), id="build"),
+            ListItem(Label("Writing test — Write an Email"), id="email"),
+            ListItem(Label("Writing test — Academic Discussion"), id="discussion"),
+            ListItem(Label("Settings"), id="settings"),
             ListItem(Label("History"), id="history"),
         )
         yield Footer()
@@ -307,12 +180,20 @@ class CoachApp(App):
         if event.item.id == "history":
             self.push_screen(HistoryScreen())
             return
+        if event.item.id == "settings":
+            self.push_screen(SettingsScreen(self.args))
+            return
         self.args.task = event.item.id
         self.args.topic = self.query_one("#topic", Input).value.strip() or None
-        if event.item.id == "writing":
+        if event.item.id in ("writing", "build", "email", "discussion"):
+            kinds = (
+                ("build", "email", "discussion")
+                if event.item.id == "writing"
+                else (event.item.id,)
+            )
             # LLM calls run suspended so the clipboard fallback can read stdin;
             # the typing itself happens in WritingScreen
-            tasks = self._run_suspended(writing_tasks, self.args)
+            tasks = self._run_suspended(writing_tasks, self.args, kinds)
             if tasks:
                 self._writing_tasks = tasks
                 self.push_screen(WritingScreen(tasks), self._finish_writing)
@@ -346,9 +227,10 @@ class CoachApp(App):
 
 
 def main():
+    cfg = {**DEFAULTS, **(json.loads(CONFIG.read_text()) if CONFIG.exists() else {})}
     p = argparse.ArgumentParser(description="TOEFL Speaking Coach")
-    p.add_argument("--llm-url", default="http://localhost:8080/v1")
-    p.add_argument("--model", default="default")
+    p.add_argument("--llm-url", default=cfg["llm_url"])
+    p.add_argument("--model", default=cfg["model"])
     p.add_argument(
         "--copy",
         action="store_true",

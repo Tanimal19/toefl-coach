@@ -1,0 +1,37 @@
+{
+  "timestamp": "20260712-204714",
+  "task": "writing",
+  "writing": {
+    "build": {
+      "items": [
+        {
+          "sentence": "The dinosaur skeletons are preserved in climate‑controlled glass cases.",
+          "answer": "The dinosaur skeletons are preserved in climated-controlled glass cases.",
+          "correct": false
+        },
+        {
+          "sentence": "Our guides explain ancient habitats during the guided tour.",
+          "answer": "Our tour guides explain the ancient habitats guided\n.",
+          "correct": false
+        },
+        {
+          "sentence": "Fossil replicas illustrate evolutionary adaptations.",
+          "answer": "Fossil illustrate evolutionary replicas adaptations.",
+          "correct": false
+        },
+        {
+          "sentence": "Educational videos play when you press the play button.",
+          "answer": "Educational videos play when you press the play button.",
+          "correct": true
+        },
+        {
+          "sentence": "The exhibit includes live birds of prey observation.",
+          "answer": "The birds live includes exhibit of prey observation.",
+          "correct": false
+        }
+      ],
+      "correct": 1,
+      "total": 5
+    }
+  }
+}

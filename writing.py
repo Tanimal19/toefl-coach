@@ -1,13 +1,10 @@
-"""TOEFL writing test: task generation, scoring, and the Textual screen."""
+"""TOEFL writing test: prompts, task generation, scoring, and the Textual screen."""
 
-import json
 import random
 import re
 import time
 from datetime import datetime
-from pathlib import Path
 
-from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
@@ -16,28 +13,150 @@ from textual.screen import Screen
 from textual.widgets import Footer, Header, Label, Static, TextArea
 
 import llm
-
-SESSIONS = Path(__file__).parent / "sessions"
-
-console = Console(highlight=False)
+from common import console, save_session
+from speaking import REPEAT_SETTINGS
 
 TIME_LIMITS = {"build": 90, "email": 7 * 60, "discussion": 10 * 60}
 
+EMAIL_SCENARIOS = [
+    "a schedule conflict with a club activity you signed up for",
+    "a noisy neighbor in your dormitory",
+    "borrowing equipment from a university department",
+    "a lost item you left in a campus building",
+    "requesting an extension on a course assignment",
+    "organizing a study group for a difficult class",
+    "a problem with a food order for a student event",
+    "volunteering to help at a campus open day",
+    "a billing mistake on your student account",
+    "inviting a professor to speak at a student club",
+]
 
-def writing_tasks(args):
-    """Generate the three writing task types; returns [(kind, payload), ...]."""
+DISCUSSION_TOPICS = [
+    "whether universities should require attendance",
+    "working while studying",
+    "the impact of social media on learning",
+    "online classes versus in-person classes",
+    "whether grades motivate students to learn",
+    "living on campus versus off campus",
+    "group projects versus individual work",
+    "whether cities should invest more in public transportation",
+    "the value of studying art and music",
+    "whether technology makes people more or less productive",
+]
+
+BUILD_PROMPT = """Create 5 sentences for a TOEFL "Build a Sentence" writing
+task, set in the context of {topic}. Each must be one grammatical sentence of
+7 to 12 words with a single natural word order (avoid sentences whose words
+could be rearranged into a different correct sentence).
+
+Reply with ONLY this JSON, no markdown fences. Example of the exact format —
+copy the format only, the content must match YOUR assigned setting above:
+{{"sentences": [
+"The gym offers free classes every weekday morning.",
+"Members must return equipment to the front desk after use.",
+"Our new swimming pool will open at the end of March.",
+"Please bring your student card when you visit the gym.",
+"Lockers on the second floor are reserved for staff members."
+]}}"""
+
+EMAIL_PROMPT = """Create a TOEFL "Write an Email" task about {topic}.
+Describe a concrete situation the test taker is in, name a recipient, and
+give three things the email must do.
+
+Reply with ONLY this JSON, no markdown fences. Example of the exact format —
+copy the format only, the content must match YOUR assigned topic above:
+{{"scenario": "You recently joined the university hiking club. The club's first trip is this Saturday, but you just learned you have a mandatory lab session that day.",
+"to": "the club organizer, Ms. Rivera",
+"points": [
+"explain why you cannot join the trip",
+"ask how you can find out about future trips",
+"suggest one way you could still help with this trip"
+]}}"""
+
+DISCUSSION_PROMPT = """Create a TOEFL "Write for an Academic Discussion" task
+about {topic}. A professor poses an opinion question, then two students give
+short posts taking different positions (2-3 sentences each).
+
+Reply with ONLY this JSON, no markdown fences. Example of the exact format —
+copy the format only, the content must match YOUR assigned topic above:
+{{"professor": "This week we discussed how companies attract customers. Some people think advertising tells us useful things about products; others think it mostly manipulates us. What do you think, and why?",
+"students": [
+{{"name": "Maria", "post": "I think advertising is useful. Without ads I would never hear about new products, and comparing ads helps me choose."}},
+{{"name": "Daniel", "post": "I disagree. Ads are designed to create desires we didn't have. They show a lifestyle, not real information about the product."}}
+]}}"""
+
+EMAIL_SCORE_PROMPT = """You are a TOEFL writing rater for the "Write an Email"
+task. Score the response 0-5 against the official criteria: achieves the
+communication goal and covers all required points; adequately elaborated,
+clear, and cohesive; accurate and varied grammar and vocabulary; correct
+spelling, punctuation, and capitalization.
+
+Task — write an email to {to}.
+Scenario: {scenario}
+The email must: {points}
+
+Response ({words} words):
+{response}
+
+Reply with ONLY this JSON, no markdown fences. Example of the exact format and
+of the concrete, response-specific style expected in feedback:
+{{"score": 3,
+"feedback": "1. You covered the conflict and the question about future trips, but never suggested a way to help — the third required point is missing. 2. 'I am very sorry because I cannot come' — drop 'because'; 'sorry that I cannot come'. 3. Good closing formula. 4. Vary 'I want': try 'I would like' or 'I was hoping to'."}}"""
+
+DISCUSSION_SCORE_PROMPT = """You are a TOEFL writing rater for the "Write for
+an Academic Discussion" task. Score the response 0-5 against the official
+criteria: a relevant, clearly elaborated position that engages the discussion;
+adequately supported with reasons or examples; accurate and varied grammar and
+vocabulary; correct spelling, punctuation, and capitalization.
+
+Professor's post: {professor}
+
+Other students:
+{posts}
+
+Response ({words} words):
+{response}
+
+Reply with ONLY this JSON, no markdown fences. Example of the exact format and
+of the concrete, response-specific style expected in feedback:
+{{"score": 3,
+"feedback": "1. You stated a clear position and referenced Maria's point — good discussion engagement. 2. Your only support is 'it is good for students'; add one concrete example, e.g. a class where this happened to you. 3. 'peoples opinions' → 'people's opinions'. 4. Nice use of 'on the other hand' to contrast."}}"""
+
+
+def build_prompt(topic: str | None) -> str:
+    topic = topic or random.choice(REPEAT_SETTINGS)
+    return BUILD_PROMPT.format(topic=topic)
+
+
+def email_prompt(topic: str | None) -> str:
+    topic = topic or random.choice(EMAIL_SCENARIOS)
+    return EMAIL_PROMPT.format(topic=topic)
+
+
+def discussion_prompt(topic: str | None) -> str:
+    topic = topic or random.choice(DISCUSSION_TOPICS)
+    return DISCUSSION_PROMPT.format(topic=topic)
+
+
+def writing_tasks(args, kinds=("build", "email", "discussion")):
+    """Generate the requested writing task types; returns [(kind, payload), ...]."""
     console.print("[dim]Generating writing test...[/dim]")
-    build = llm.parse_json(
-        llm.ask(llm.build_prompt(args.topic), args.llm_url, args.model, args.copy)
-    )
-    email = llm.parse_json(
-        llm.ask(llm.email_prompt(args.topic), args.llm_url, args.model, args.copy)
-    )
-    disc = llm.parse_json(
-        llm.ask(llm.discussion_prompt(args.topic), args.llm_url, args.model, args.copy)
-    )
-    tasks = [("build", s) for s in build["sentences"]]
-    tasks += [("email", email), ("discussion", disc)]
+    tasks = []
+    if "build" in kinds:
+        build = llm.parse_json(
+            llm.ask(build_prompt(args.topic), args.llm_url, args.model, args.copy)
+        )
+        tasks += [("build", s) for s in build["sentences"]]
+    if "email" in kinds:
+        email = llm.parse_json(
+            llm.ask(email_prompt(args.topic), args.llm_url, args.model, args.copy)
+        )
+        tasks.append(("email", email))
+    if "discussion" in kinds:
+        disc = llm.parse_json(
+            llm.ask(discussion_prompt(args.topic), args.llm_url, args.model, args.copy)
+        )
+        tasks.append(("discussion", disc))
     return tasks
 
 
@@ -47,7 +166,6 @@ def _normalize(s):
 
 def score_writing(args, tasks, answers):
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
-    SESSIONS.mkdir(exist_ok=True)
 
     build_items = []
     for (kind, payload), answer in zip(tasks, answers):
@@ -59,28 +177,29 @@ def score_writing(args, tasks, answers):
                     "correct": _normalize(answer) == _normalize(payload),
                 }
             )
-    correct = sum(it["correct"] for it in build_items)
-    table = Table(title=f"Build a Sentence — {correct}/{len(build_items)}")
-    table.add_column("#", justify="right")
-    table.add_column("", justify="center")
-    table.add_column("Target / You wrote")
-    for i, it in enumerate(build_items, 1):
-        mark = "[green]✓[/green]" if it["correct"] else "[red]✗[/red]"
-        table.add_row(
-            str(i), mark, f"{it['sentence']}\n[dim]{it['answer'] or '(nothing)'}[/dim]"
-        )
-    console.print(table)
-
-    writing = {
-        "build": {"items": build_items, "correct": correct, "total": len(build_items)}
-    }
+    writing = {}
+    if build_items:
+        correct = sum(it["correct"] for it in build_items)
+        table = Table(title=f"Build a Sentence — {correct}/{len(build_items)}")
+        table.add_column("#", justify="right")
+        table.add_column("", justify="center")
+        table.add_column("Target / You wrote")
+        for i, it in enumerate(build_items, 1):
+            mark = "[green]✓[/green]" if it["correct"] else "[red]✗[/red]"
+            table.add_row(
+                str(i), mark, f"{it['sentence']}\n[dim]{it['answer'] or '(nothing)'}[/dim]"
+            )
+        console.print(table)
+        writing["build"] = {
+            "items": build_items, "correct": correct, "total": len(build_items)
+        }
     for (kind, payload), answer in zip(tasks, answers):
         if kind == "build":
             continue
         console.print(f"[dim]Scoring {kind}...[/dim]")
         words = len(answer.split())
         if kind == "email":
-            prompt = llm.EMAIL_SCORE_PROMPT.format(
+            prompt = EMAIL_SCORE_PROMPT.format(
                 to=payload["to"],
                 scenario=payload["scenario"],
                 points="; ".join(payload["points"]),
@@ -89,7 +208,7 @@ def score_writing(args, tasks, answers):
             )
             title = "Write an Email"
         else:
-            prompt = llm.DISCUSSION_SCORE_PROMPT.format(
+            prompt = DISCUSSION_SCORE_PROMPT.format(
                 professor=payload["professor"],
                 posts="\n".join(f"{s['name']}: {s['post']}" for s in payload["students"]),
                 words=words,
@@ -108,14 +227,7 @@ def score_writing(args, tasks, answers):
         )
         writing[kind] = {"response": answer, "words": words, **score}
 
-    (SESSIONS / f"{ts}.json").write_text(
-        json.dumps(
-            {"timestamp": ts, "task": "writing", "writing": writing},
-            indent=2,
-            ensure_ascii=False,
-        )
-    )
-    console.print(f"\n[dim]💾 Saved to sessions/{ts}.json[/dim]")
+    save_session({"timestamp": ts, "task": "writing", "writing": writing})
 
 
 class WritingScreen(Screen):
