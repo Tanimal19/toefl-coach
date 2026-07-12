@@ -268,6 +268,7 @@ def ask(prompt: str, llm_url: str, model: str, copy_mode: bool,
 
 def _ask_clipboard(prompt: str) -> str:
     subprocess.run("pbcopy", input=prompt.encode(), check=True)
+    print(f"\n──── prompt ────\n{prompt}\n────────────────")
     print("\n📋 Prompt copied to clipboard. Paste it into ChatGPT/Claude,")
     print("then paste the reply here and finish with an empty line:\n")
     lines = []

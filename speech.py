@@ -8,7 +8,6 @@ import time
 
 import numpy as np
 import sounddevice as sd
-import soundfile as sf
 
 SAMPLE_RATE = 16000
 FILLERS = {"um", "uh", "er", "erm", "hmm", "mm"}
@@ -60,8 +59,8 @@ def speak(text: str) -> None:
         sd.play(audio, samplerate=24000, blocking=True)
 
 
-def record(max_sec: float, wav_path: str) -> float:
-    """Record from mic up to max_sec; Enter stops early. Returns duration."""
+def record(max_sec: float) -> np.ndarray:
+    """Record from mic up to max_sec; Enter stops early. Returns 16kHz audio."""
     stream = _get_mic()
     if stream.read_available:  # discard audio captured while the prompt played
         stream.read(stream.read_available)
@@ -74,14 +73,12 @@ def record(max_sec: float, wav_path: str) -> float:
         if select.select([sys.stdin], [], [], 0)[0]:
             os.read(sys.stdin.fileno(), 4096)  # never blocks, unlike readline
             break
-    audio = np.concatenate(chunks)
-    sf.write(wav_path, audio, SAMPLE_RATE)
-    return len(audio) / SAMPLE_RATE
+    return np.concatenate(chunks).flatten()
 
 
-def transcribe(wav_path: str) -> dict:
+def transcribe(audio: np.ndarray) -> dict:
     """Returns {text, wpm, long_pauses, hesitations, confidence, duration}."""
-    segments, _ = _get_stt().transcribe(wav_path, word_timestamps=True, language="en")
+    segments, _ = _get_stt().transcribe(audio, word_timestamps=True, language="en")
     words = [w for seg in segments for w in seg.words]
     if not words:
         return {"text": "", "wpm": 0, "long_pauses": 0, "hesitations": 0,
