@@ -10,5 +10,6 @@ wheels/
 .venv
 
 # config files
+sessions/
 config.json
 *.log
