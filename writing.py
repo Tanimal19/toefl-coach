@@ -45,9 +45,9 @@ DISCUSSION_TOPICS = [
 ]
 
 BUILD_PROMPT = """Create 5 sentences for a TOEFL "Build a Sentence" writing
-task, set in the context of {topic}. Each must be one grammatical sentence of
-7 to 12 words with a single natural word order (avoid sentences whose words
-could be rearranged into a different correct sentence).
+task on the topic: {topic}. Each must be one grammatical sentence of
+7 to 12 words with a single natural word order. Avoid sentences whose words
+could be rearranged into a different correct sentence. Avoid numbers and proper nouns in the sentences.
 
 Reply with ONLY this JSON, no markdown fences. Example of the exact format —
 copy the format only, the content must match YOUR assigned setting above:
@@ -59,7 +59,7 @@ copy the format only, the content must match YOUR assigned setting above:
 "Lockers on the second floor are reserved for staff members."
 ]}}"""
 
-EMAIL_PROMPT = """Create a TOEFL "Write an Email" task about {topic}.
+EMAIL_PROMPT = """Create a TOEFL "Write an Email" task on the topic: {topic}.
 Describe a concrete situation the test taker is in, name a recipient, and
 give three things the email must do.
 
@@ -74,7 +74,7 @@ copy the format only, the content must match YOUR assigned topic above:
 ]}}"""
 
 DISCUSSION_PROMPT = """Create a TOEFL "Write for an Academic Discussion" task
-about {topic}. A professor poses an opinion question, then two students give
+on the topic: {topic}. A professor poses an opinion question, then two students give
 short posts taking different positions (2-3 sentences each).
 
 Reply with ONLY this JSON, no markdown fences. Example of the exact format —
@@ -187,11 +187,15 @@ def score_writing(args, tasks, answers):
         for i, it in enumerate(build_items, 1):
             mark = "[good]✓[/good]" if it["correct"] else "[bad]✗[/bad]"
             table.add_row(
-                str(i), mark, f"{it['sentence']}\n[dim]{it['answer'] or '(nothing)'}[/dim]"
+                str(i),
+                mark,
+                f"{it['sentence']}\n[dim]{it['answer'] or '(nothing)'}[/dim]",
             )
         console.print(table)
         writing["build"] = {
-            "items": build_items, "correct": correct, "total": len(build_items)
+            "items": build_items,
+            "correct": correct,
+            "total": len(build_items),
         }
     for (kind, payload), answer in zip(tasks, answers):
         if kind == "build":
@@ -210,7 +214,9 @@ def score_writing(args, tasks, answers):
         else:
             prompt = DISCUSSION_SCORE_PROMPT.format(
                 professor=payload["professor"],
-                posts="\n".join(f"{s['name']}: {s['post']}" for s in payload["students"]),
+                posts="\n".join(
+                    f"{s['name']}: {s['post']}" for s in payload["students"]
+                ),
                 words=words,
                 response=answer or "(no response)",
             )
