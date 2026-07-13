@@ -26,20 +26,14 @@ uv sync
 先自行用 llama-swap / llama.cpp 啟動 OpenAI-compatible endpoint（預設 `http://localhost:8080/v1`），然後：
 
 ```sh
-uv run main.py                             # Textual TUI：方向鍵選模式（口說 / 寫作 / 歷史），練完可再來一次
-uv run main.py --copy                      # TUI，但 prompt 複製到剪貼簿貼給 ChatGPT/Claude
-uv run main.py --llm-url http://localhost:9292/v1 --model qwen3-8b
-
-# 非互動（腳本用）
-uv run main.py practice --task repeat --topic "the campus library"
-uv run main.py history
+uv run main.py    # Textual TUI：方向鍵選模式（口說 / 寫作 / 歷史），選定後輸入 topic（留空隨機）
 ```
 
-沒有設定檔；唯二可調的是 `--llm-url` 和 `--model`，預設值即可用。
+沒有 CLI 參數；LLM endpoint 和 model 在 TUI 的 Settings 裡改（存到 `config.json`）。把 `config.json` 的 `"copy"` 設為 `true` 可改用剪貼簿模式，把 prompt 貼給 ChatGPT/Claude。
 
 警告和錯誤細節不會出現在畫面上，統一寫到 `debug.log`。
 
-結果存在 `sessions/<timestamp>.json`（口說另存 `.wav`），TUI 的 History 或 `history` 子命令都能看歷次 Speaking / Writing 分數。
+結果存在 `sessions/<timestamp>.json`（口說另存 `.wav`），TUI 的 History 能看歷次 Speaking / Writing 分數。
 
 ## 限制
 

@@ -1,17 +1,15 @@
-"""TOEFL Coach: speaking and writing practice. `uv run main.py` for the
-interactive TUI, or `practice`/`history` subcommands for scripted use."""
+"""TOEFL Coach: speaking and writing practice. Run with `uv run main.py`."""
 
-import argparse
 import json
 import os
 import sys
 import traceback
 import warnings
+from types import SimpleNamespace
 
-from rich.table import Table
 from textual.app import App
 from textual.binding import Binding
-from textual.screen import Screen
+from textual.screen import ModalScreen, Screen
 from textual.widgets import (
     DataTable,
     Footer,
@@ -29,7 +27,7 @@ from speaking import practice
 from writing import WritingScreen, score_writing, writing_tasks
 
 CONFIG = Path(__file__).parent / "config.json"
-DEFAULTS = {"llm_url": "http://localhost:8080/v1", "model": "default"}
+DEFAULTS = {"llm_url": "http://localhost:8080/v1", "model": "default", "copy": False}
 
 
 def quiet():
@@ -76,21 +74,6 @@ def history_rows():
     return rows
 
 
-def history(args):
-    rows = history_rows()
-    if not rows:
-        console.print("[dim]No sessions yet.[/dim]")
-        return
-    table = Table(title="Practice History")
-    table.add_column("When")
-    table.add_column("Listen and Repeat")
-    table.add_column("Take an Interview")
-    table.add_column("Writing")
-    for row in rows:
-        table.add_row(*row)
-    console.print(table)
-
-
 class HistoryScreen(Screen):
     BINDINGS = [Binding("escape", "app.pop_screen", "Back")]
 
@@ -100,7 +83,9 @@ class HistoryScreen(Screen):
         yield Footer()
 
     def on_mount(self):
+        self.sub_title = "History"
         table = self.query_one(DataTable)
+        table.border_title = "Past sessions"
         table.add_columns("When", "Listen and Repeat", "Take an Interview", "Writing")
         rows = history_rows()
         if rows:
@@ -118,12 +103,17 @@ class SettingsScreen(Screen):
 
     def compose(self):
         yield Header()
-        yield Label("LLM endpoint URL", classes="cfg-label")
-        yield Input(value=self.args.llm_url, id="llm-url")
-        yield Label("Model", classes="cfg-label")
-        yield Input(value=self.args.model, id="model")
-        yield Label("Enter saves and goes back.", classes="cfg-label")
+        url = Input(value=self.args.llm_url, id="llm-url")
+        url.border_title = "LLM endpoint URL"
+        yield url
+        model = Input(value=self.args.model, id="model")
+        model.border_title = "Model"
+        yield model
+        yield Label("Enter saves and goes back.", classes="cfg-hint")
         yield Footer()
+
+    def on_mount(self):
+        self.sub_title = "Settings"
 
     def on_input_submitted(self, event):
         self.args.llm_url = (
@@ -133,22 +123,59 @@ class SettingsScreen(Screen):
             self.query_one("#model", Input).value.strip() or DEFAULTS["model"]
         )
         CONFIG.write_text(
-            json.dumps({"llm_url": self.args.llm_url, "model": self.args.model})
+            json.dumps(
+                {
+                    "llm_url": self.args.llm_url,
+                    "model": self.args.model,
+                    "copy": self.args.copy,
+                }
+            )
         )
         self.app.pop_screen()
 
 
+class TopicScreen(ModalScreen):
+    """Asks for a topic before a test starts; dismisses with '' for random,
+    None on cancel."""
+
+    BINDINGS = [Binding("escape", "cancel", "Cancel")]
+
+    def compose(self):
+        topic = Input(placeholder="leave blank for random, Enter to start")
+        topic.border_title = "Topic"
+        yield topic
+
+    def on_input_submitted(self, event):
+        self.dismiss(event.value.strip())
+
+    def action_cancel(self):
+        self.dismiss(None)
+
+
 class CoachApp(App):
     TITLE = "TOEFL Coach"
+    SUB_TITLE = "speaking & writing practice"
     CSS = """
-    #topic { margin: 1 2 0 2; }
-    ListView { margin: 1 2; background: transparent; }
+    Input, TextArea, ListView, DataTable {
+        border: round $primary 50%;
+        border-title-color: $primary;
+    }
+    Input:focus, TextArea:focus, ListView:focus, DataTable:focus {
+        border: round $primary;
+    }
+    TopicScreen { align: center middle; }
+    TopicScreen Input { width: 60; }
+    ListView { margin: 1 2; padding: 0 1; background: transparent; }
     ListItem { padding: 0 1; }
     #empty { margin: 1 2; color: $text-muted; }
-    .cfg-label { margin: 1 2 0 2; color: $text-muted; }
-    SettingsScreen Input { margin: 0 2; }
-    #task-prompt { margin: 1 2 0 2; height: auto; }
-    #timer { margin: 1 2 0 2; color: $text-muted; }
+    DataTable { margin: 1 2; }
+    SettingsScreen Input { margin: 1 2 0 2; }
+    .cfg-hint { margin: 1 2 0 2; color: $text-muted; }
+    #task-prompt {
+        margin: 1 2 0 2; padding: 1 2; height: auto;
+        background: $surface; border: round $surface;
+    }
+    #timer { margin: 1 2 0 2; color: $warning; text-style: bold; }
     #answer { margin: 1 2; height: 1fr; }
     """
     BINDINGS = [Binding("q", "quit", "Quit")]
@@ -156,21 +183,23 @@ class CoachApp(App):
     def __init__(self, args):
         super().__init__()
         self.args = args
+        self.theme = "catppuccin-mocha"
 
     def compose(self):
         yield Header()
-        yield Input(placeholder="Topic (leave blank for random)", id="topic")
-        yield ListView(
-            ListItem(Label("Speaking test — full"), id="full"),
+        menu = ListView(
+            ListItem(Label("Speaking test"), id="speaking"),
             ListItem(Label("Speaking test — Listen and Repeat"), id="repeat"),
             ListItem(Label("Speaking test — Take an Interview"), id="interview"),
-            ListItem(Label("Writing test — full"), id="writing"),
+            ListItem(Label("Writing test"), id="writing"),
             ListItem(Label("Writing test — Build a Sentence"), id="build"),
             ListItem(Label("Writing test — Write an Email"), id="email"),
             ListItem(Label("Writing test — Academic Discussion"), id="discussion"),
             ListItem(Label("Settings"), id="settings"),
             ListItem(Label("History"), id="history"),
         )
+        menu.border_title = "Practice"
+        yield menu
         yield Footer()
 
     def on_mount(self):
@@ -183,14 +212,16 @@ class CoachApp(App):
         if event.item.id == "settings":
             self.push_screen(SettingsScreen(self.args))
             return
-        self.args.task = event.item.id
-        self.args.topic = self.query_one("#topic", Input).value.strip() or None
-        if event.item.id in ("writing", "build", "email", "discussion"):
-            kinds = (
-                ("build", "email", "discussion")
-                if event.item.id == "writing"
-                else (event.item.id,)
-            )
+        task = event.item.id
+        self.push_screen(TopicScreen(), lambda topic: self._start(task, topic))
+
+    def _start(self, task, topic):
+        if topic is None:  # cancelled
+            return
+        self.args.task = task
+        self.args.topic = topic or None
+        if task in ("writing", "build", "email", "discussion"):
+            kinds = ("build", "email", "discussion") if task == "writing" else (task,)
             # LLM calls run suspended so the clipboard fallback can read stdin;
             # the typing itself happens in WritingScreen
             tasks = self._run_suspended(writing_tasks, self.args, kinds)
@@ -217,7 +248,7 @@ class CoachApp(App):
             except Exception:
                 traceback.print_exc()  # stderr → debug.log
                 console.print(
-                    "[red]Something went wrong.[/red] "
+                    "[bad]Something went wrong.[/bad] "
                     f"[dim]Details in {DEBUG_LOG.name}.[/dim]"
                 )
             # a returned value means we continue straight into a Textual screen
@@ -228,35 +259,8 @@ class CoachApp(App):
 
 def main():
     cfg = {**DEFAULTS, **(json.loads(CONFIG.read_text()) if CONFIG.exists() else {})}
-    p = argparse.ArgumentParser(description="TOEFL Speaking Coach")
-    p.add_argument("--llm-url", default=cfg["llm_url"])
-    p.add_argument("--model", default=cfg["model"])
-    p.add_argument(
-        "--copy",
-        action="store_true",
-        help="copy prompts to clipboard for a third-party LLM",
-    )
-    sub = p.add_subparsers(dest="cmd")
-
-    pr = sub.add_parser("practice", help="do a speaking practice (non-interactive)")
-    pr.add_argument(
-        "--task",
-        choices=["full", "repeat", "interview"],
-        default="full",
-        help="full test or a single task type",
-    )
-    pr.add_argument("--topic", help="scenario topic, e.g. 'the campus library'")
-    pr.set_defaults(func=practice)
-
-    hi = sub.add_parser("history", help="list past scores")
-    hi.set_defaults(func=history)
-
-    args = p.parse_args()
     quiet()
-    if args.cmd is None:
-        CoachApp(args).run()
-    else:
-        args.func(args)
+    CoachApp(SimpleNamespace(**cfg)).run()
 
 
 if __name__ == "__main__":

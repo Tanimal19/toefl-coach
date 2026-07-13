@@ -142,7 +142,7 @@ def run_repeat(args):
             "You will hear sentences one by one.\n"
             "After the beep, repeat exactly what you heard.",
             title="🎧 Part 1 — Listen and Repeat",
-            border_style="cyan",
+            border_style="accent",
         )
     )
     time.sleep(2)
@@ -150,7 +150,7 @@ def run_repeat(args):
     n = len(task["sentences"])
     audios = []
     for i, sentence in enumerate(task["sentences"], 1):
-        console.print(f"[cyan]Sentence {i}/{n}[/cyan] [dim]listen...[/dim]")
+        console.print(f"[accent]Sentence {i}/{n}[/accent] [dim]listen...[/dim]")
         speech.speak(sentence)  # text intentionally not shown
         speech.beep()
         # ponytail: recording window scaled to sentence length
@@ -177,7 +177,7 @@ def run_repeat(args):
     table.add_column("Acc", justify="right")
     table.add_column("Target / You said")
     for i, it in enumerate(items, 1):
-        style = "green" if it["accuracy"] >= 0.75 else "yellow" if it["accuracy"] >= 0.4 else "red"
+        style = "good" if it["accuracy"] >= 0.75 else "warn" if it["accuracy"] >= 0.4 else "bad"
         table.add_row(
             str(i),
             f"[{style}]{it['accuracy']:.0%}[/{style}]",
@@ -211,7 +211,7 @@ def run_interview(args):
             "The interviewer will ask questions by voice.\n"
             "Answer after the beep.",
             title="🎤 Part 2 — Take an Interview",
-            border_style="magenta",
+            border_style="accent",
         )
     )
     speech.speak(task["intro"])
@@ -219,7 +219,7 @@ def run_interview(args):
 
     answers = []
     for i, question in enumerate(task["questions"], 1):
-        console.print(f"[magenta]Question {i}/4[/magenta] [dim]listen...[/dim]")
+        console.print(f"[accent]Question {i}/4[/accent] [dim]listen...[/dim]")
         speech.speak(question)  # question text shown only after answering
         speech.beep()
         answer_sec = 30 if i <= 2 else 45  # factual Qs shorter, opinion Qs longer
@@ -260,7 +260,7 @@ def run_interview(args):
     for dim in ("fluency", "intelligibility", "language_use", "organization"):
         table.add_row(dim.replace("_", " "), f"{score[dim]}/4")
     console.print(table)
-    console.print(Panel(score["feedback"], title="Feedback", border_style="green"))
+    console.print(Panel(score["feedback"], title="Feedback", border_style="good"))
 
     return {"intro": task["intro"], "answers": answers, **score}
 
@@ -269,9 +269,9 @@ def practice(args):
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")
     session = {"timestamp": ts, "task": args.task}
 
-    if args.task in ("full", "repeat"):
+    if args.task in ("speaking", "repeat"):
         session["repeat"] = run_repeat(args)
-    if args.task in ("full", "interview"):
+    if args.task in ("speaking", "interview"):
         session["interview"] = run_interview(args)
 
     save_session(session)

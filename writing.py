@@ -185,7 +185,7 @@ def score_writing(args, tasks, answers):
         table.add_column("", justify="center")
         table.add_column("Target / You wrote")
         for i, it in enumerate(build_items, 1):
-            mark = "[green]✓[/green]" if it["correct"] else "[red]✗[/red]"
+            mark = "[good]✓[/good]" if it["correct"] else "[bad]✗[/bad]"
             table.add_row(
                 str(i), mark, f"{it['sentence']}\n[dim]{it['answer'] or '(nothing)'}[/dim]"
             )
@@ -222,7 +222,7 @@ def score_writing(args, tasks, answers):
             Panel(
                 score["feedback"],
                 title=f"{title} — {score['score']}/5  ({words} words)",
-                border_style="green",
+                border_style="good",
             )
         )
         writing[kind] = {"response": answer, "words": words, **score}
@@ -249,10 +249,13 @@ class WritingScreen(Screen):
         yield Header()
         yield Static(id="task-prompt")
         yield Label(id="timer")
-        yield TextArea(id="answer")
+        area = TextArea(id="answer")
+        area.border_title = "Your answer"
+        yield area
         yield Footer()
 
     def on_mount(self):
+        self.sub_title = "Writing test"
         self.set_interval(1, self._tick)
         self._show_task()
 
@@ -267,7 +270,7 @@ class WritingScreen(Screen):
             body = (
                 f"[bold]Build a Sentence[/bold]  [dim]task {self.idx + 1}/{n}[/dim]\n\n"
                 "Arrange all of these words into one correct sentence and type it:\n\n"
-                f"  [cyan]{escape('  /  '.join(shuffled))}[/cyan]"
+                f"  [$primary]{escape('  /  '.join(shuffled))}[/$primary]"
             )
         elif kind == "email":
             points = "\n".join(f"  • {escape(p)}" for p in payload["points"])
