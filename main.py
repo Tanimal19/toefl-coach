@@ -183,7 +183,7 @@ class CoachApp(App):
     def __init__(self, args):
         super().__init__()
         self.args = args
-        self.theme = "catppuccin-mocha"
+        self.ansi_color = True
 
     def compose(self):
         yield Header()

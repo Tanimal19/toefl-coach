@@ -8,17 +8,18 @@ from rich.theme import Theme
 SESSIONS = Path(__file__).parent / "sessions"
 DEBUG_LOG = Path(__file__).parent / "debug.log"
 
-# Catppuccin Mocha palette, matching the Textual theme in main.py
+# ANSI color names so everything follows the user's terminal palette,
+# matching the ansi_color mode of the Textual app in main.py
 console = Console(
     highlight=False,
     theme=Theme(
         {
-            "accent": "#cba6f7",
-            "good": "#a6e3a1",
-            "warn": "#f9e2af",
-            "bad": "#f38ba8",
-            "table.header": "bold #cba6f7",
-            "table.title": "bold #cba6f7",
+            "accent": "magenta",
+            "good": "green",
+            "warn": "yellow",
+            "bad": "red",
+            "table.header": "bold magenta",
+            "table.title": "bold magenta",
         }
     ),
 )
